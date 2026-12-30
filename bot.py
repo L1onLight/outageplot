@@ -14,6 +14,9 @@
   тихо редагується (перенесення часу відновлення, «світло відновлено»);
 - пінг-відповідь лише коли обіцяний час уже минув, а ДТЕК переніс його далі.
 - Уночі (23:00-08:00) усе надсилається без звуку.
+
+Якщо сайт ДТЕК недоступний і задано FALLBACK_LINES - графік цих ліній беремо з
+дзеркала outage-data-ua (поточних відключень за адресою там немає).
 """
 
 import argparse
@@ -42,6 +45,9 @@ TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 STREET = os.environ["STREET"]  # напр. "вул. Хрещатик"
 HOUSE = os.environ["HOUSE"]  # напр. "1/к.1"
+# Резерв, коли сайт ДТЕК недоступний: регіон (файл у outage-data-ua) і лінії через кому
+FALLBACK_REGION = os.getenv("FALLBACK_REGION", "").strip() or "kyiv"
+FALLBACK_LINES = [ln.strip() for ln in os.getenv("FALLBACK_LINES", "").split(",") if ln.strip()]
 API = f"https://api.telegram.org/bot{TOKEN}"
 
 # Відповіді Telegram, які означають, що повідомлення більше немає / не редагується
@@ -157,7 +163,16 @@ def caption(s: dtek.Schedule, note: str | None) -> str:
             parts.append(
                 f"Лінія {i} ({s.names.get(ln, ln)}): {', '.join(iv) if iv else 'без відключень'}"
             )
-    parts.append(f"\n<i>Оновлення ДТЕК: {s.updated}</i>")
+    if s.fallback:
+        if s.emergency:
+            parts.append("\n🚨 <b>Аварійні відключення</b>: графік може не діяти")
+        parts.append(
+            "\n⚠️ Сайт ДТЕК недоступний, графік із резервного джерела. "
+            "Лінія задана вручну й могла змінитися"
+        )
+        parts.append(f"<i>Оновлення {dtek.FALLBACK_NAME}: {s.updated}</i>")
+    else:
+        parts.append(f"\n<i>Оновлення ДТЕК: {s.updated}</i>")
     return "\n".join(parts)
 
 
@@ -240,10 +255,17 @@ def fresh_state(s: dtek.Schedule, message_id: int, sig: str, note: str | None = 
         "message_id": message_id,
         "sig": sig,
         "note": note,
-        "lines": s.lines,
-        "updated": s.updated,
-        "has_tomorrow": has_day(s, s.tomorrow),
+        **schedule_state(s),
     }
+
+
+def schedule_state(s: dtek.Schedule) -> dict:
+    res = {"lines": s.lines, "has_tomorrow": has_day(s, s.tomorrow)}
+    # Час дзеркала новіший за час самого ДТЕК: якби ми його зберегли, то після
+    # відновлення сайту regression() відкидала б справжні дані як старіші
+    if not s.fallback:
+        res["updated"] = s.updated
+    return res
 
 
 def regression(s: dtek.Schedule, state: dict) -> str | None:
@@ -374,14 +396,27 @@ def check_outage(s: dtek.Schedule, state: dict) -> None:
     st["text"] = text
 
 
-def check(force: bool = False) -> None:
-    s = dtek.fetch(STREET, HOUSE)
-    state = load_state()
-    log(f"Лінії: {s.lines}, оновлення ДТЕК: {s.updated}")
+def fetch_schedule() -> dtek.Schedule:
+    """Графік із сайту ДТЕК, а якщо він недоступний - з дзеркала для FALLBACK_LINES."""
     try:
-        check_outage(s, state)
-    except TgError as e:  # тимчасова помилка - повтор наступного запуску, графік не блокуємо
-        log(f"Відключення: {e}")
+        return dtek.fetch(STREET, HOUSE)
+    except dtek.Unavailable as e:
+        if not FALLBACK_LINES:
+            raise
+        log(f"ДТЕК недоступний: {e} - беру {dtek.FALLBACK_NAME} ({FALLBACK_REGION})")
+        return dtek.fetch_fallback(FALLBACK_REGION, FALLBACK_LINES)
+
+
+def check(force: bool = False) -> None:
+    s = fetch_schedule()
+    state = load_state()
+    log(f"Лінії: {s.lines}, оновлення {dtek.FALLBACK_NAME if s.fallback else 'ДТЕК'}: {s.updated}")
+    # У дзеркалі немає відключень за адресою: «немає даних» - це не «світло є»
+    if not s.fallback:
+        try:
+            check_outage(s, state)
+        except TgError as e:  # тимчасова помилка - повтор наступного запуску, графік не блокуємо
+            log(f"Відключення: {e}")
     try:
         check_schedule(s, state, force)
     finally:
@@ -431,13 +466,7 @@ def check_schedule(s: dtek.Schedule, state: dict, force: bool) -> None:
             raise  # тимчасова помилка (429, 5xx) - спробуємо наступного запуску
         log("Повідомлення вже актуальне")
 
-    state.update(
-        sig=sig,
-        note=note,
-        lines=s.lines,
-        updated=s.updated,
-        has_tomorrow=has_day(s, s.tomorrow),
-    )
+    state.update(sig=sig, note=note, **schedule_state(s))
 
 
 def main() -> None:
@@ -448,7 +477,7 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.preview:
-        s = dtek.fetch(STREET, HOUSE)
+        s = fetch_schedule()
         Path(args.preview).write_bytes(render(s, f"{STREET}, {HOUSE}"))
         print(caption(s, None))
         if (o := s.outage) and unscheduled(o):

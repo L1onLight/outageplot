@@ -230,9 +230,10 @@ def render(sched, title: str, now: datetime | None = None) -> bytes:
     draw = ImageDraw.Draw(img)
 
     draw.text((PAD, PAD), title, font=f["h1"], fill=TEXT)
+    source = "Резервні дані від" if sched.fallback else "Графік оновлено ДТЕК"
     draw.text(
         (PAD, PAD + 32 * S),
-        f"Графік оновлено ДТЕК: {sched.updated}  ·  Зараз (Київ): {now:%d.%m.%Y %H:%M}",
+        f"{source}: {sched.updated}  ·  Зараз (Київ): {now:%d.%m.%Y %H:%M}",
         font=f["label"],
         fill=MUTED,
     )

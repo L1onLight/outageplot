@@ -19,6 +19,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 NAMES = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "STREET", "HOUSE"]
+OPTIONAL = ["FALLBACK_REGION", "FALLBACK_LINES"]
 
 env_file = Path(__file__).resolve().parent.parent / ".env"
 if not env_file.exists():
@@ -28,6 +29,7 @@ env = dotenv_values(env_file)
 missing = [n for n in NAMES if not env.get(n)]
 if missing:
     sys.exit(f"У .env бракує: {', '.join(missing)}")
+NAMES += [n for n in OPTIONAL if env.get(n)]
 
 
 def shown(name: str, value: str) -> str:

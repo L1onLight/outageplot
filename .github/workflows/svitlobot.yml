@@ -35,6 +35,8 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       STREET: ${{ secrets.STREET }}
       HOUSE: ${{ secrets.HOUSE }}
+      FALLBACK_REGION: ${{ secrets.FALLBACK_REGION }}
+      FALLBACK_LINES: ${{ secrets.FALLBACK_LINES }}
     steps:
       - uses: actions/checkout@v5
 
@@ -81,4 +83,3 @@ jobs:
           tree=$(printf '100644 blob %s\tstate.json\n' "$blob" | git mktree)
           commit=$(git commit-tree "$tree" -m "state: $(date -u +%FT%TZ)")
           git push --force origin "$commit:refs/heads/artifacts"
-

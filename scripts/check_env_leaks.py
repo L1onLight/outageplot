@@ -10,12 +10,15 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 MIN_LEN = 4  # коротші значення дають забагато хибних збігів
+PUBLIC = {"FALLBACK_REGION"}  # не секрет, а слово "kyiv" є в коді й документації
 
 env_file = Path(__file__).resolve().parent.parent / ".env"
 if not env_file.exists():
     sys.exit(0)
 
-secrets = {k: v for k, v in dotenv_values(env_file).items() if v and len(v) >= MIN_LEN}
+secrets = {
+    k: v for k, v in dotenv_values(env_file).items() if v and len(v) >= MIN_LEN and k not in PUBLIC
+}
 found = False
 for name in sys.argv[1:]:
     try:
