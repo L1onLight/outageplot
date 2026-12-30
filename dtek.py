@@ -104,13 +104,14 @@ def _block_reason(page: Page) -> str:
     return "сайт заблокував запит"
 
 
-def fetch(street: str, house: str) -> Schedule:
+def fetch(street: str, house: str, timeout: int = 60) -> Schedule:
+    """timeout - скільки секунд чекати на графік після завантаження сторінки."""
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
             page = browser.new_page(user_agent=USER_AGENT, locale="uk-UA")
             page.goto(URL, wait_until="networkidle", timeout=90_000)
-            ready = page.wait_for_function(_JS_READY, timeout=60_000).json_value()
+            ready = page.wait_for_function(_JS_READY, timeout=timeout * 1000).json_value()
             if ready == "blocked":
                 raise Unavailable(_block_reason(page))
             res = page.evaluate(_JS_FETCH, [street, house])

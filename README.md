@@ -116,6 +116,9 @@ FALLBACK_REGION=kyiv    # за замовчуванням kyiv
 FALLBACK_LINES=GPV1.1   # кілька ліній - через кому
 ```
 
+Необовʼязково: `DTEK_TIMEOUT` — скільки секунд чекати на графік після завантаження сторінки ДТЕК
+(за замовчуванням 60). У GitHub Actions це **variable**, а не секрет: `gh variable set DTEK_TIMEOUT --body 15`.
+
 Необовʼязково: `FONT` / `FONT_BOLD` — шляхи до TTF-шрифтів для картинки
 (за замовчуванням шукаються Noto Sans або DejaVu Sans).
 

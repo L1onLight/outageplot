@@ -45,6 +45,8 @@ TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 STREET = os.environ["STREET"]  # напр. "вул. Хрещатик"
 HOUSE = os.environ["HOUSE"]  # напр. "1/к.1"
+# Скільки секунд чекати на графік на сторінці ДТЕК (порожнє або 0 - стандартні 60)
+DTEK_TIMEOUT = int(os.getenv("DTEK_TIMEOUT") or 0) or 60
 # Резерв, коли сайт ДТЕК недоступний: регіон (файл у outage-data-ua) і лінії через кому
 FALLBACK_REGION = os.getenv("FALLBACK_REGION", "").strip() or "kyiv"
 FALLBACK_LINES = [ln.strip() for ln in os.getenv("FALLBACK_LINES", "").split(",") if ln.strip()]
@@ -399,7 +401,7 @@ def check_outage(s: dtek.Schedule, state: dict) -> None:
 def fetch_schedule() -> dtek.Schedule:
     """Графік із сайту ДТЕК, а якщо він недоступний - з дзеркала для FALLBACK_LINES."""
     try:
-        return dtek.fetch(STREET, HOUSE)
+        return dtek.fetch(STREET, HOUSE, DTEK_TIMEOUT)
     except dtek.Unavailable as e:
         if not FALLBACK_LINES:
             raise
